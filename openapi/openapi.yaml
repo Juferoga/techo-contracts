@@ -1,0 +1,751 @@
+openapi: 3.0.3
+info:
+  title: Techo contracts
+  version: 0.1.0
+  description: Edificios, unidades y contratos de arriendo. Los servicios confían en la red interna y no autorizan por rol.
+  license:
+    name: GPL-2.0-only
+    url: https://spdx.org/licenses/GPL-2.0-only.html
+servers:
+  - url: http://contracts:8201
+tags:
+  - name: buildings
+  - name: units
+  - name: leases
+  - name: ipc-rates
+  - name: operacion
+paths:
+  /health:
+    get:
+      tags: [operacion]
+      summary: Estado del proceso
+      responses:
+        "200":
+          description: El proceso responde
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [UP]}
+  /metrics:
+    get:
+      tags: [operacion]
+      summary: Métricas en formato Prometheus
+      responses:
+        "200":
+          description: Métricas
+          content:
+            text/plain:
+              schema: {type: string}
+  /buildings:
+    get:
+      tags: [buildings]
+      summary: Lista edificios
+      parameters:
+        - {$ref: "#/components/parameters/OwnerUserId"}
+        - {$ref: "#/components/parameters/Campus"}
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/Size"}
+      responses:
+        "200":
+          description: Página de edificios
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BuildingPage"}
+        "400": {$ref: "#/components/responses/Problem"}
+    post:
+      tags: [buildings]
+      summary: Crea un edificio
+      requestBody: {$ref: "#/components/requestBodies/Building"}
+      responses:
+        "201":
+          description: Edificio creado
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Building"}
+        "400": {$ref: "#/components/responses/Problem"}
+  /buildings/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      tags: [buildings]
+      summary: Consulta un edificio
+      responses:
+        "200":
+          description: Edificio
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Building"}
+        "404": {$ref: "#/components/responses/Problem"}
+    put:
+      tags: [buildings]
+      summary: Reemplaza los datos de un edificio
+      requestBody: {$ref: "#/components/requestBodies/Building"}
+      responses:
+        "200":
+          description: Edificio actualizado
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Building"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /units:
+    get:
+      tags: [units]
+      summary: Lista unidades
+      parameters:
+        - name: buildingId
+          in: query
+          schema: {type: string, format: uuid}
+        - {$ref: "#/components/parameters/OwnerUserId"}
+        - name: status
+          in: query
+          schema: {$ref: "#/components/schemas/UnitStatus"}
+        - name: type
+          in: query
+          schema: {$ref: "#/components/schemas/UnitType"}
+        - {$ref: "#/components/parameters/Campus"}
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/Size"}
+      responses:
+        "200":
+          description: Página de unidades
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UnitPage"}
+        "400": {$ref: "#/components/responses/Problem"}
+    post:
+      tags: [units]
+      summary: Crea una unidad disponible
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [buildingId, code, type, areaM2, bedrooms, baseRent]
+              properties:
+                buildingId: {type: string, format: uuid}
+                code: {type: string, maxLength: 40}
+                type: {$ref: "#/components/schemas/UnitType"}
+                areaM2: {type: number, minimum: 0.01, maximum: 9999.99}
+                bedrooms: {type: integer, minimum: 0, maximum: 20}
+                baseRent: {$ref: "#/components/schemas/Amount"}
+      responses:
+        "201":
+          description: Unidad creada
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Unit"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+  /units/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      tags: [units]
+      summary: Consulta una unidad con sus fotos
+      responses:
+        "200":
+          description: Unidad
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UnitDetail"}
+        "404": {$ref: "#/components/responses/Problem"}
+    put:
+      tags: [units]
+      summary: Actualiza una unidad
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, type, areaM2, bedrooms, baseRent, version]
+              properties:
+                code: {type: string, maxLength: 40}
+                type: {$ref: "#/components/schemas/UnitType"}
+                areaM2: {type: number, minimum: 0.01, maximum: 9999.99}
+                bedrooms: {type: integer, minimum: 0, maximum: 20}
+                baseRent: {$ref: "#/components/schemas/Amount"}
+                version: {$ref: "#/components/schemas/Version"}
+      responses:
+        "200":
+          description: Unidad actualizada
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Unit"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+  /units/{id}/status:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    put:
+      tags: [units]
+      summary: Cambia el estado a mano, solo entre AVAILABLE y UNDER_REPAIR
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, version]
+              properties:
+                status: {$ref: "#/components/schemas/UnitStatus"}
+                version: {$ref: "#/components/schemas/Version"}
+      responses:
+        "200":
+          description: Unidad actualizada
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Unit"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+  /units/{id}/photos/upload-url:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [units]
+      summary: Pide una URL prefirmada para cargar una foto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileName, contentType]
+              properties:
+                fileName: {type: string, maxLength: 200}
+                contentType: {$ref: "#/components/schemas/ImageType"}
+      responses:
+        "200":
+          description: Datos de la carga
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Upload"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /units/{id}/photos:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [units]
+      summary: Registra una foto ya cargada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [objectKey, contentType]
+              properties:
+                objectKey: {type: string, maxLength: 300}
+                contentType: {$ref: "#/components/schemas/ImageType"}
+      responses:
+        "201":
+          description: Foto registrada
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Photo"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+  /units/{id}/photos/{photoId}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - name: photoId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    delete:
+      tags: [units]
+      summary: Borra una foto
+      responses:
+        "204":
+          description: Foto borrada
+        "404": {$ref: "#/components/responses/Problem"}
+  /leases:
+    get:
+      tags: [leases]
+      summary: Lista contratos
+      parameters:
+        - name: tenantUserId
+          in: query
+          schema: {$ref: "#/components/schemas/UserId"}
+        - {$ref: "#/components/parameters/OwnerUserId"}
+        - name: unitId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: status
+          in: query
+          schema: {$ref: "#/components/schemas/LeaseStatus"}
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/Size"}
+      responses:
+        "200":
+          description: Página de contratos
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LeasePage"}
+        "400": {$ref: "#/components/responses/Problem"}
+    post:
+      tags: [leases]
+      summary: Crea un contrato en borrador
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [unitId, tenantUserId, rentAmount, paymentDay, startDate, endDate, guarantors]
+              properties:
+                unitId: {type: string, format: uuid}
+                tenantUserId: {$ref: "#/components/schemas/UserId"}
+                rentAmount: {$ref: "#/components/schemas/Amount"}
+                paymentDay: {type: integer, minimum: 1, maximum: 28}
+                startDate: {type: string, format: date}
+                endDate: {type: string, format: date}
+                guarantors:
+                  type: array
+                  maxItems: 5
+                  items: {$ref: "#/components/schemas/Guarantor"}
+      responses:
+        "201":
+          description: Contrato en borrador
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LeaseDetail"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+  /leases/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      tags: [leases]
+      summary: Consulta un contrato
+      responses:
+        "200":
+          description: Contrato
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LeaseDetail"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /leases/{id}/activation:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [leases]
+      summary: Activa el contrato, arrienda la unidad y emite lease.created
+      responses:
+        "200":
+          description: Contrato activo
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LeaseDetail"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+  /leases/{id}/termination:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [leases]
+      summary: Termina un contrato activo y libera la unidad
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, maxLength: 500}
+      responses:
+        "200":
+          description: Contrato terminado
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LeaseDetail"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+  /leases/{id}/rent-increases:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [leases]
+      summary: Incrementa el canon según el IPC de un año
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ipcYear, effectiveDate]
+              properties:
+                ipcYear: {type: integer, minimum: 1900, maximum: 2099}
+                effectiveDate: {type: string, format: date}
+      responses:
+        "201":
+          description: Incremento registrado
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RentChange"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+  /leases/{id}/documents/upload-url:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [leases]
+      summary: Pide una URL prefirmada para cargar un PDF
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileName, contentType]
+              properties:
+                fileName: {type: string, maxLength: 200}
+                contentType: {type: string, enum: [application/pdf]}
+      responses:
+        "200":
+          description: Datos de la carga
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Upload"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /leases/{id}/documents:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [leases]
+      summary: Registra un documento ya cargado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, objectKey, fileName]
+              properties:
+                kind: {$ref: "#/components/schemas/DocumentKind"}
+                objectKey: {type: string, maxLength: 300}
+                fileName: {type: string, maxLength: 200}
+      responses:
+        "201":
+          description: Documento registrado
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Document"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+  /leases/{id}/documents/{documentId}/download-url:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - name: documentId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      tags: [leases]
+      summary: Pide una URL prefirmada para descargar un documento
+      responses:
+        "200":
+          description: URL de descarga
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Download"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /ipc-rates:
+    get:
+      tags: [ipc-rates]
+      summary: Lista el IPC registrado por año
+      responses:
+        "200":
+          description: Tasas ordenadas por año
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/IpcRate"}
+  /ipc-rates/{year}:
+    parameters:
+      - name: year
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1900, maximum: 2099}
+    put:
+      tags: [ipc-rates]
+      summary: Crea o reemplaza el IPC de un año
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [percentage]
+              properties:
+                percentage: {type: number, minimum: 0, maximum: 100}
+      responses:
+        "200":
+          description: Tasa guardada
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/IpcRate"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    OwnerUserId:
+      name: ownerUserId
+      in: query
+      schema: {$ref: "#/components/schemas/UserId"}
+    Campus:
+      name: campus
+      in: query
+      schema: {$ref: "#/components/schemas/Campus"}
+    Page:
+      name: page
+      in: query
+      schema: {type: integer, minimum: 0, default: 0}
+    Size:
+      name: size
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+  requestBodies:
+    Building:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ownerUserId, name, address, city, campus]
+            properties:
+              ownerUserId: {$ref: "#/components/schemas/UserId"}
+              name: {type: string, maxLength: 120}
+              address: {type: string, maxLength: 200}
+              city: {type: string, maxLength: 80}
+              campus: {$ref: "#/components/schemas/Campus"}
+  responses:
+    Problem:
+      description: Error según RFC 9457
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+  schemas:
+    UserId:
+      type: string
+      minLength: 1
+      maxLength: 128
+    Amount:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 1000000000
+      description: Pesos enteros
+    Version:
+      type: integer
+      format: int64
+      minimum: 0
+    Campus:
+      type: string
+      enum: [INGENIERIA, MACARENA, TECNOLOGICA, VIVERO, ASAB, BOSA]
+    UnitType:
+      type: string
+      enum: [ROOM, STUDIO, APARTMENT]
+    UnitStatus:
+      type: string
+      enum: [AVAILABLE, LEASED, UNDER_REPAIR]
+    LeaseStatus:
+      type: string
+      enum: [DRAFT, ACTIVE, TERMINATED, EXPIRED]
+    DocumentKind:
+      type: string
+      enum: [CONTRACT, IDENTIFICATION, OTHER]
+    ImageType:
+      type: string
+      enum: [image/jpeg, image/png, image/webp]
+    Building:
+      type: object
+      required: [id, ownerUserId, name, address, city, campus]
+      properties:
+        id: {type: string, format: uuid}
+        ownerUserId: {$ref: "#/components/schemas/UserId"}
+        name: {type: string}
+        address: {type: string}
+        city: {type: string}
+        campus: {$ref: "#/components/schemas/Campus"}
+    BuildingPage:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Building"}
+        page: {type: integer}
+        size: {type: integer}
+        total: {type: integer, format: int64}
+    Unit:
+      type: object
+      required: [id, buildingId, buildingName, campus, ownerUserId, code, type, status, areaM2, bedrooms, baseRent, version]
+      properties:
+        id: {type: string, format: uuid}
+        buildingId: {type: string, format: uuid}
+        buildingName: {type: string}
+        campus: {$ref: "#/components/schemas/Campus"}
+        ownerUserId: {$ref: "#/components/schemas/UserId"}
+        code: {type: string}
+        type: {$ref: "#/components/schemas/UnitType"}
+        status: {$ref: "#/components/schemas/UnitStatus"}
+        areaM2: {type: number}
+        bedrooms: {type: integer}
+        baseRent: {$ref: "#/components/schemas/Amount"}
+        version: {$ref: "#/components/schemas/Version"}
+    UnitDetail:
+      allOf:
+        - {$ref: "#/components/schemas/Unit"}
+        - type: object
+          required: [photos]
+          properties:
+            photos:
+              type: array
+              items: {$ref: "#/components/schemas/Photo"}
+    UnitPage:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Unit"}
+        page: {type: integer}
+        size: {type: integer}
+        total: {type: integer, format: int64}
+    Photo:
+      type: object
+      required: [id, url, contentType]
+      properties:
+        id: {type: string, format: uuid}
+        url: {type: string, format: uri}
+        contentType: {$ref: "#/components/schemas/ImageType"}
+    Lease:
+      type: object
+      required: [id, unitId, unitCode, buildingName, tenantUserId, ownerUserId, rentAmount, paymentDay, startDate, endDate, status, version]
+      properties:
+        id: {type: string, format: uuid}
+        unitId: {type: string, format: uuid}
+        unitCode: {type: string}
+        buildingName: {type: string}
+        tenantUserId: {$ref: "#/components/schemas/UserId"}
+        ownerUserId: {$ref: "#/components/schemas/UserId"}
+        rentAmount: {type: integer, format: int64}
+        paymentDay: {type: integer}
+        startDate: {type: string, format: date}
+        endDate: {type: string, format: date}
+        status: {$ref: "#/components/schemas/LeaseStatus"}
+        version: {$ref: "#/components/schemas/Version"}
+    LeaseDetail:
+      allOf:
+        - {$ref: "#/components/schemas/Lease"}
+        - type: object
+          required: [guarantors, documents, rentChanges]
+          properties:
+            guarantors:
+              type: array
+              items: {$ref: "#/components/schemas/Guarantor"}
+            documents:
+              type: array
+              items: {$ref: "#/components/schemas/Document"}
+            rentChanges:
+              type: array
+              items: {$ref: "#/components/schemas/RentChange"}
+    LeasePage:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Lease"}
+        page: {type: integer}
+        size: {type: integer}
+        total: {type: integer, format: int64}
+    Guarantor:
+      type: object
+      required: [fullName, documentNumber, phone, email]
+      properties:
+        fullName: {type: string, maxLength: 150}
+        documentNumber: {type: string, maxLength: 30}
+        phone: {type: string, maxLength: 30}
+        email: {type: string, format: email, maxLength: 254}
+    Document:
+      type: object
+      required: [id, kind, fileName, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {$ref: "#/components/schemas/DocumentKind"}
+        fileName: {type: string}
+        createdAt: {type: string, format: date-time}
+    RentChange:
+      type: object
+      required: [ipcYear, effectiveDate, previousAmount, newAmount]
+      properties:
+        ipcYear: {type: integer}
+        effectiveDate: {type: string, format: date}
+        previousAmount: {type: integer, format: int64}
+        newAmount: {type: integer, format: int64}
+    Upload:
+      type: object
+      required: [uploadUrl, objectKey, expiresAt]
+      properties:
+        uploadUrl: {type: string, format: uri}
+        objectKey: {type: string}
+        expiresAt: {type: string, format: date-time}
+    Download:
+      type: object
+      required: [url, expiresAt]
+      properties:
+        url: {type: string, format: uri}
+        expiresAt: {type: string, format: date-time}
+    IpcRate:
+      type: object
+      required: [year, percentage]
+      properties:
+        year: {type: integer}
+        percentage: {type: number}
+    Problem:
+      type: object
+      required: [type, title, status, detail, code, requestId, errors]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string}
+        code: {type: string}
+        requestId: {type: string}
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: {type: string}
+              message: {type: string}

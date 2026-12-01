@@ -1,0 +1,7 @@
+*
+!pom.xml
+!config/rutas.json
+!src/main/**/*.java
+!src/main/resources/application.properties
+!src/test/**/*.java
+!src/test/resources/application.properties
